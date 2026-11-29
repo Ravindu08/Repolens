@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.env
+
+# Node / frontend
+node_modules/
+dist/
+vite.svg
+*.tsbuildinfo
+vite.config.d.ts
+vite.config.js
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Local artifacts
+coverage/
+htmlcov/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+repolens.db
+*.JPG
+*.jpg
+*.jpeg

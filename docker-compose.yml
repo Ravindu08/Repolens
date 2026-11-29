@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: repolens-postgres
+    environment:
+      POSTGRES_DB: repolens
+      POSTGRES_USER: repolens
+      POSTGRES_PASSWORD: repolens
+    ports:
+      - "5432:5432"
+    volumes:
+      - repolens_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U repolens -d repolens"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  repolens_postgres_data:
