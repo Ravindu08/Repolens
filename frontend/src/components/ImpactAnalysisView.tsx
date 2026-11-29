@@ -1,9 +1,10 @@
-import React, { useState } from "react";
-import { SymbolItem, FileItem, ImpactAnalysisResult } from "../types";
+import React, { useState, useEffect, useMemo } from "react";
+import { SymbolItem, FileItem, ImpactAnalysisResult, DependencyGraph } from "../types";
 
 interface ImpactAnalysisViewProps {
   symbols: SymbolItem[];
   files: FileItem[];
+  graph?: DependencyGraph | null;
   onAnalyze: (params: { symbol_id?: number; file_path?: string }) => Promise<void>;
   result: ImpactAnalysisResult | null;
   loading: boolean;
@@ -12,20 +13,76 @@ interface ImpactAnalysisViewProps {
 export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
   symbols,
   files,
+  graph,
   onAnalyze,
   result,
   loading,
 }) => {
   const [mode, setMode] = useState<"symbol" | "file">("symbol");
-  const [selectedSymbolId, setSelectedSymbolId] = useState<number | "">(
-    symbols.length > 0 ? symbols[0].id : ""
-  );
-  const [selectedFilePath, setSelectedFilePath] = useState<string>(
-    files.length > 0 ? files[0].path : ""
-  );
   const [searchQuery, setSearchQuery] = useState("");
 
-  const filteredSymbols = symbols.filter(
+  // Calculate direct dependents count for each symbol from graph edges
+  const symbolDependentsMap = useMemo(() => {
+    const map: Record<number, number> = {};
+    if (graph?.edges) {
+      for (const e of graph.edges) {
+        if (e.target_symbol_id) {
+          map[e.target_symbol_id] = (map[e.target_symbol_id] || 0) + 1;
+        }
+      }
+    }
+    return map;
+  }, [graph]);
+
+  // Calculate dependents for files
+  const fileDependentsMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const s of symbols) {
+      if (s.file_path && symbolDependentsMap[s.id]) {
+        map[s.file_path] = (map[s.file_path] || 0) + symbolDependentsMap[s.id];
+      }
+    }
+    return map;
+  }, [symbols, symbolDependentsMap]);
+
+  // Sort symbols by dependents count descending
+  const sortedSymbols = useMemo(() => {
+    return [...symbols].sort((a, b) => {
+      const depA = symbolDependentsMap[a.id] || 0;
+      const depB = symbolDependentsMap[b.id] || 0;
+      return depB - depA;
+    });
+  }, [symbols, symbolDependentsMap]);
+
+  // Sort files by dependents count descending
+  const sortedFiles = useMemo(() => {
+    return [...files].sort((a, b) => {
+      const depA = fileDependentsMap[a.path] || 0;
+      const depB = fileDependentsMap[b.path] || 0;
+      return depB - depA;
+    });
+  }, [files, fileDependentsMap]);
+
+  const topImpactSymbols = useMemo(() => {
+    return sortedSymbols.filter((s) => (symbolDependentsMap[s.id] || 0) > 0).slice(0, 6);
+  }, [sortedSymbols, symbolDependentsMap]);
+
+  const [selectedSymbolId, setSelectedSymbolId] = useState<number | "">("");
+  const [selectedFilePath, setSelectedFilePath] = useState<string>("");
+
+  useEffect(() => {
+    if (sortedSymbols.length > 0 && !selectedSymbolId) {
+      setSelectedSymbolId(sortedSymbols[0].id);
+    }
+  }, [sortedSymbols]);
+
+  useEffect(() => {
+    if (sortedFiles.length > 0 && !selectedFilePath) {
+      setSelectedFilePath(sortedFiles[0].path);
+    }
+  }, [sortedFiles]);
+
+  const filteredSymbols = sortedSymbols.filter(
     (s) =>
       s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (s.file_path && s.file_path.toLowerCase().includes(searchQuery.toLowerCase()))
@@ -96,6 +153,38 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
           </div>
         </div>
 
+        {/* Quick-Select High Impact Targets */}
+        {topImpactSymbols.length > 0 && mode === "symbol" && (
+          <div className="mb-4 p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wide mr-1">
+              High Impact Targets:
+            </span>
+            {topImpactSymbols.map((s) => {
+              const deps = symbolDependentsMap[s.id] || 0;
+              const isSelected = selectedSymbolId === s.id;
+              return (
+                <button
+                  key={s.id}
+                  onClick={() => {
+                    setSelectedSymbolId(s.id);
+                    onAnalyze({ symbol_id: s.id });
+                  }}
+                  className={`text-xs px-2.5 py-1 rounded-lg border font-mono transition flex items-center gap-1.5 ${
+                    isSelected
+                      ? "bg-cyan-500 text-white border-cyan-400 shadow-md shadow-cyan-500/20"
+                      : "bg-slate-800 hover:bg-slate-750 text-slate-200 border-slate-700"
+                  }`}
+                >
+                  <span className="font-bold">{s.name}</span>
+                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-900 text-amber-300 font-sans">
+                    {deps} {deps === 1 ? "dep" : "deps"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Input Controls */}
         <div className="flex flex-wrap items-center gap-4">
           {mode === "symbol" ? (
@@ -110,13 +199,17 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
               <select
                 value={selectedSymbolId}
                 onChange={(e) => setSelectedSymbolId(Number(e.target.value))}
-                className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-cyan-500 cursor-pointer"
+                className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-cyan-500 cursor-pointer font-mono"
               >
-                {filteredSymbols.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    [{s.type}] {s.name} ({s.file_path || "unknown"})
-                  </option>
-                ))}
+                {filteredSymbols.map((s) => {
+                  const deps = symbolDependentsMap[s.id] || 0;
+                  return (
+                    <option key={s.id} value={s.id}>
+                      {deps > 0 ? `🔥 [${deps} dependents] ` : "[0 dependents] "}
+                      [{s.type}] {s.name} — {s.file_path || "unknown"}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           ) : (
@@ -124,13 +217,17 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
               <select
                 value={selectedFilePath}
                 onChange={(e) => setSelectedFilePath(e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-cyan-500 cursor-pointer"
+                className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-cyan-500 cursor-pointer font-mono"
               >
-                {files.map((f) => (
-                  <option key={f.id} value={f.path}>
-                    {f.path} ({f.symbols_count} symbols)
-                  </option>
-                ))}
+                {sortedFiles.map((f) => {
+                  const deps = fileDependentsMap[f.path] || 0;
+                  return (
+                    <option key={f.id} value={f.path}>
+                      {deps > 0 ? `🔥 [${deps} dependents] ` : "[0 dependents] "}
+                      {f.path} ({f.symbols_count} symbols)
+                    </option>
+                  );
+                })}
               </select>
             </div>
           )}

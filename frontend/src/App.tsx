@@ -245,6 +245,7 @@ export default function App() {
                 <ImpactAnalysisView
                   symbols={symbols}
                   files={files}
+                  graph={graph}
                   onAnalyze={handleAnalyze}
                   result={impactResult}
                   loading={analyzing}
