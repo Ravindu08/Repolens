@@ -32,3 +32,9 @@ repolens.db
 *.JPG
 *.jpg
 *.jpeg
+
+# Internal planning & logs
+PROJECT_PLAN.md
+PROGRESS_AND_ERRORS.md
+CHAT_LOGS.md
+PHASE3_*.md

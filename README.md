@@ -114,12 +114,6 @@ python -m pytest backend/tests
 
 ---
 
-## 📜 Documentation
-- [`PROJECT_PLAN.md`](./PROJECT_PLAN.md) — Implementation roadmap and completed milestones.
-- [`PROGRESS_AND_ERRORS.md`](./PROGRESS_AND_ERRORS.md) — Engineering session log, resolved bugs, and validation evidence.
-
----
-
 ## 👤 Author
 **Ravindu** — Computer Science & Technology Undergraduate  
 GitHub: [@Ravindu08](https://github.com/Ravindu08)
