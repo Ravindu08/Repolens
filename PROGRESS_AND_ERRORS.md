@@ -34,6 +34,10 @@
   - `AIExplanationService` ගොඩනැගීම (Grounded Prompt Engineering, Executive Summary, Architectural Context, Mitigation Plan).
   - Gemini / OpenAI live integration සහ Zero-dependency instant synthesis fallback සකස් කිරීම.
   - Frontend හි `AI Architectural Impact Insights` Card එක එක් කිරීම.
+- [x] **Git Repository Initialization & GitHub Upload:**
+  - Git repository එක initialize කර branch එක `main` ලෙස නම් කිරීම.
+  - `.gitignore` ගොනුවට `.db`, `.sqlite`, screenshots, build artifacts එක් කර ආරක්ෂිතව තබා ගැනීම.
+  - සම්පූර්ණ කේතය සහ professional `README.md` එක සාර්ථකව `https://github.com/Ravindu08/Repolens.git` වෙත push කිරීම.
 
 ---
 
@@ -76,5 +80,4 @@
 
 ## 📌 වත්මන් තත්ත්වය (Final Milestone Status)
 - **RepoLens Roadmap හි සියලුම අදියර (Phases 3.5, 4, 5, 6, සහ 7) 100% ක් සම්පූර්ණයි!**
-- ව්‍යාපෘතිය Software Engineering + Full-Stack + AI Portfolio එකක් ලෙස ඉහළම ප්‍රමිතියෙන් යුතු තත්ත්වයක පවතී.
-- Git / GitHub වෙත upload කිරීමට සම්පූර්ණයෙන්ම සූදානම්.
+- ව්‍යාපෘතිය [https://github.com/Ravindu08/Repolens](https://github.com/Ravindu08/Repolens) වෙත සාර්ථකව push කර ඇත.
