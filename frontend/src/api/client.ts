@@ -5,6 +5,7 @@ import {
   SymbolItem,
   DependencyGraph,
   ImpactAnalysisResult,
+  ScanProgress,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8001/repositories";
@@ -28,6 +29,16 @@ export async function createRepository(github_url: string, description?: string)
   return res.json();
 }
 
+export async function deleteRepository(repoId: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/${repoId}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Failed to delete repository" }));
+    throw new Error(err.detail || "Failed to delete repository");
+  }
+}
+
 export async function triggerScan(repoId: number, commit_sha: string = "HEAD"): Promise<Scan> {
   const res = await fetch(`${API_BASE}/${repoId}/scan`, {
     method: "POST",
@@ -44,6 +55,12 @@ export async function triggerScan(repoId: number, commit_sha: string = "HEAD"): 
 export async function fetchScans(repoId: number): Promise<Scan[]> {
   const res = await fetch(`${API_BASE}/${repoId}/scans`);
   if (!res.ok) throw new Error("Failed to fetch scans");
+  return res.json();
+}
+
+export async function fetchScanProgress(repoId: number): Promise<ScanProgress> {
+  const res = await fetch(`${API_BASE}/${repoId}/scan-progress`);
+  if (!res.ok) throw new Error("Failed to fetch scan progress");
   return res.json();
 }
 

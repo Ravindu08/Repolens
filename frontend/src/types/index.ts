@@ -100,3 +100,17 @@ export interface ImpactAnalysisResult {
   ai_explanation?: AIExplanation | null;
   affected_components: AffectedComponent[];
 }
+
+export interface ScanProgress {
+  repository_id: number;
+  repo_name: string;
+  status: "idle" | "in_progress" | "completed" | "failed";
+  stage: "idle" | "cloning" | "discovering" | "extracting_symbols" | "building_graph" | "completed" | "failed";
+  message: string;
+  current_file: string | null;
+  scanned_files: number;
+  total_files: number;
+  symbols_found: number;
+  dependencies_found: number;
+  recent_files: string[];
+}

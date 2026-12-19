@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Repository, Scan, ScanStatus, File
 from app.services.repository_service import RepositoryIngestionService
+from app.services.scan_progress import reset_scan_progress, update_scan_progress
 from app.analysis.symbol_extraction.service import SymbolExtractionService
 from app.analysis.dependency_extraction.service import DependencyExtractionService
 
@@ -87,35 +88,102 @@ class ScanExecutionService:
         temp_repo_path = None
 
         try:
+            # Initialize live progress tracking
+            reset_scan_progress(repository_id, repo.name)
+
             # Update scan status to in progress
             scan.status = ScanStatus.IN_PROGRESS
             scan.started_at = datetime.utcnow()
             db.commit()
 
             # Clone repository
+            update_scan_progress(
+                repository_id,
+                stage="cloning",
+                message=f"Cloning {repo.name} from GitHub...",
+            )
             temp_repo_path = ScanExecutionService._clone_repository(repo.github_url)
 
             # Discover and analyze files
+            update_scan_progress(
+                repository_id,
+                stage="discovering",
+                message="Discovering supported source files...",
+            )
             ScanExecutionService._discover_and_analyze_files(db, scan, repo, temp_repo_path)
 
             # Extract symbols
-            total_symbols = SymbolExtractionService.extract_symbols_from_scan(db, scan, temp_repo_path)
+            update_scan_progress(
+                repository_id,
+                stage="extracting_symbols",
+                total_files=scan.analyzed_files or scan.total_files or 0,
+                scanned_files=0,
+                message="Parsing AST & extracting symbols...",
+            )
+            total_symbols = SymbolExtractionService.extract_symbols_from_scan(
+                db,
+                scan,
+                temp_repo_path,
+                progress_callback=lambda idx, total, rel_path, syms: update_scan_progress(
+                    repository_id,
+                    stage="extracting_symbols",
+                    current_file=rel_path,
+                    scanned_files=idx,
+                    total_files=total,
+                    symbols_found=syms,
+                    recent_file=rel_path,
+                    message=f"Parsing AST: {rel_path}",
+                ),
+            )
             scan.total_symbols = total_symbols
 
             # Extract dependencies
-            total_deps = DependencyExtractionService.create_import_edges(db, scan, temp_repo_path)
+            update_scan_progress(
+                repository_id,
+                stage="building_graph",
+                scanned_files=0,
+                message="Resolving imports & building dependency graph...",
+            )
+            total_deps = DependencyExtractionService.create_import_edges(
+                db,
+                scan,
+                temp_repo_path,
+                progress_callback=lambda idx, total, rel_path, edges: update_scan_progress(
+                    repository_id,
+                    stage="building_graph",
+                    current_file=rel_path,
+                    scanned_files=idx,
+                    total_files=total,
+                    dependencies_found=edges,
+                    recent_file=rel_path,
+                    message=f"Linking dependencies: {rel_path}",
+                ),
+            )
             scan.total_dependencies = total_deps
 
             # Mark scan as completed
             scan.status = ScanStatus.COMPLETED
             scan.completed_at = datetime.utcnow()
             repo.last_scanned_at = datetime.utcnow()
+            update_scan_progress(
+                repository_id,
+                status="completed",
+                stage="completed",
+                current_file=None,
+                message="Scan completed successfully!",
+            )
 
         except Exception as e:
             # Mark scan as failed and log error
             scan.status = ScanStatus.FAILED
             scan.error_message = str(e)
             scan.completed_at = datetime.utcnow()
+            update_scan_progress(
+                repository_id,
+                status="failed",
+                stage="failed",
+                message=f"Scan failed: {str(e)}",
+            )
 
         finally:
             # Clean up temporary directory

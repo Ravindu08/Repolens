@@ -7,6 +7,7 @@ interface HeaderProps {
   onSelectRepo: (repo: Repository) => void;
   onOpenIngest: () => void;
   onTriggerScan: () => void;
+  onDeleteRepo: () => void;
   scanning: boolean;
 }
 
@@ -16,6 +17,7 @@ export const Header: React.FC<HeaderProps> = ({
   onSelectRepo,
   onOpenIngest,
   onTriggerScan,
+  onDeleteRepo,
   scanning,
 }) => {
   return (
@@ -59,20 +61,36 @@ export const Header: React.FC<HeaderProps> = ({
             </select>
           </div>
 
-          {/* Run Scan Button */}
+          {/* Run Scan & Delete Repo Buttons */}
           {selectedRepo && (
-            <button
-              onClick={onTriggerScan}
-              disabled={scanning}
-              className={`flex items-center space-x-2 text-xs font-semibold px-3 py-2 rounded-lg border transition ${
-                scanning
-                  ? "bg-slate-800 text-slate-400 border-slate-700 cursor-not-allowed"
-                  : "bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border-blue-500/40"
-              }`}
-            >
-              <span className={`w-2 h-2 rounded-full ${scanning ? "bg-amber-400 animate-ping" : "bg-blue-400"}`} />
-              <span>{scanning ? "Scanning Repository..." : "Run Re-Scan"}</span>
-            </button>
+            <>
+              <button
+                onClick={onTriggerScan}
+                disabled={scanning}
+                className={`flex items-center space-x-2 text-xs font-semibold px-3 py-2 rounded-lg border transition ${
+                  scanning
+                    ? "bg-slate-800 text-slate-400 border-slate-700 cursor-not-allowed"
+                    : "bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border-blue-500/40"
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${scanning ? "bg-amber-400 animate-ping" : "bg-blue-400"}`} />
+                <span>{scanning ? "Scanning Repository..." : "Run Re-Scan"}</span>
+              </button>
+
+              <button
+                onClick={onDeleteRepo}
+                disabled={scanning}
+                title={`Remove ${selectedRepo.owner}/${selectedRepo.name}`}
+                className={`flex items-center space-x-1.5 text-xs font-semibold px-3 py-2 rounded-lg border transition ${
+                  scanning
+                    ? "bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed"
+                    : "bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border-rose-500/30"
+                }`}
+              >
+                <span>🗑️</span>
+                <span>Remove</span>
+              </button>
+            </>
           )}
 
           {/* Ingest New Repo */}

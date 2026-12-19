@@ -91,10 +91,12 @@ source .venv/bin/activate
 pip install -r backend/requirements.txt
 
 # Start backend server
-$env:PYTHONPATH="backend"
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+# Windows (PowerShell):
+$env:PYTHONPATH="backend"; .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload
+# Linux/macOS:
+PYTHONPATH=backend uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload
 ```
-Swagger API Documentation will be live at `http://127.0.0.1:8000/docs`.
+Swagger API Documentation will be live at `http://127.0.0.1:8001/docs`.
 
 ### 2. Frontend Setup
 ```bash
@@ -102,7 +104,7 @@ cd frontend
 npm install
 npm run dev
 ```
-Dashboard will be live at `http://localhost:5173`.
+Dashboard will be live at `http://localhost:5174`.
 
 ---
 

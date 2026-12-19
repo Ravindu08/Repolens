@@ -90,13 +90,14 @@ class SymbolExtractionService:
         return symbol_records
 
     @staticmethod
-    def extract_symbols_from_scan(db: Session, scan, repo_path: Path) -> int:
+    def extract_symbols_from_scan(db: Session, scan, repo_path: Path, progress_callback=None) -> int:
         """Extract symbols from all files in a scan.
 
         Args:
             db: Database session
             scan: Scan record
             repo_path: Path to repository root
+            progress_callback: Optional callback(index, total, rel_path, total_symbols)
 
         Returns:
             Total number of symbols extracted
@@ -107,8 +108,9 @@ class SymbolExtractionService:
 
         # Get all files from this scan
         files = db.query(File).filter(File.scan_id == scan.id).all()
+        total_files = len(files)
 
-        for file_record in files:
+        for idx, file_record in enumerate(files, start=1):
             file_path = repo_path / file_record.path
 
             if file_path.exists():
@@ -116,5 +118,8 @@ class SymbolExtractionService:
                     db, file_record, file_path
                 )
                 total_symbols += len(symbols)
+
+            if progress_callback:
+                progress_callback(idx, total_files, Path(file_record.path).as_posix(), total_symbols)
 
         return total_symbols

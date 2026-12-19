@@ -6,12 +6,15 @@ import {
   SymbolItem,
   DependencyGraph,
   ImpactAnalysisResult,
+  ScanProgress,
 } from "./types";
 import {
   fetchRepositories,
   createRepository,
+  deleteRepository,
   triggerScan,
   fetchScans,
+  fetchScanProgress,
   fetchFiles,
   fetchSymbols,
   fetchGraph,
@@ -23,6 +26,7 @@ import { ImpactAnalysisView } from "./components/ImpactAnalysisView";
 import { GraphView } from "./components/GraphView";
 import { FilesView } from "./components/FilesView";
 import { IngestModal } from "./components/IngestModal";
+import { ScanProgressOverlay } from "./components/ScanProgressOverlay";
 
 export default function App() {
   const [repositories, setRepositories] = useState<Repository[]>([]);
@@ -35,6 +39,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<"impact" | "graph" | "files">("impact");
   const [scanning, setScanning] = useState(false);
+  const [scanProgress, setScanProgress] = useState<ScanProgress | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [ingestModalOpen, setIngestModalOpen] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
@@ -103,7 +108,8 @@ export default function App() {
     const newRepo = await createRepository(githubUrl, description);
     setRepositories((prev) => [...prev, newRepo]);
     setSelectedRepo(newRepo);
-    // Trigger initial scan
+    setIngestModalOpen(false);
+    // Trigger initial scan with live progress overlay
     await handleTriggerScan(newRepo.id);
   };
 
@@ -111,15 +117,60 @@ export default function App() {
     const targetId = repoId || selectedRepo?.id;
     if (!targetId) return;
 
+    let pollTimer: number | undefined;
+
     try {
       setScanning(true);
+      setScanProgress(null);
       setErrorBanner(null);
+
+      pollTimer = window.setInterval(async () => {
+        try {
+          const prog = await fetchScanProgress(targetId);
+          setScanProgress(prog);
+        } catch {
+          // Ignore transient polling errors while scan starts
+        }
+      }, 250);
+
       await triggerScan(targetId);
+      const finalProg = await fetchScanProgress(targetId).catch(() => null);
+      if (finalProg) setScanProgress(finalProg);
       await loadRepoDetails(targetId);
     } catch (err: any) {
       setErrorBanner(err.message || "Scan failed");
     } finally {
+      if (pollTimer !== undefined) {
+        window.clearInterval(pollTimer);
+      }
       setScanning(false);
+    }
+  };
+
+  const handleDeleteRepo = async () => {
+    if (!selectedRepo) return;
+    const confirmed = window.confirm(
+      `Remove "${selectedRepo.owner}/${selectedRepo.name}" and all its scan data?`
+    );
+    if (!confirmed) return;
+
+    try {
+      setErrorBanner(null);
+      await deleteRepository(selectedRepo.id);
+      const remaining = repositories.filter((r) => r.id !== selectedRepo.id);
+      setRepositories(remaining);
+      if (remaining.length > 0) {
+        setSelectedRepo(remaining[0]);
+      } else {
+        setSelectedRepo(null);
+        setLatestScan(null);
+        setFiles([]);
+        setSymbols([]);
+        setGraph(null);
+        setImpactResult(null);
+      }
+    } catch (err: any) {
+      setErrorBanner(err.message || "Failed to remove repository");
     }
   };
 
@@ -151,6 +202,7 @@ export default function App() {
         onSelectRepo={setSelectedRepo}
         onOpenIngest={() => setIngestModalOpen(true)}
         onTriggerScan={() => handleTriggerScan()}
+        onDeleteRepo={handleDeleteRepo}
         scanning={scanning}
       />
 
@@ -276,6 +328,13 @@ export default function App() {
         isOpen={ingestModalOpen}
         onClose={() => setIngestModalOpen(false)}
         onSubmit={handleIngest}
+      />
+
+      {/* Live Scan Progress Animation Overlay */}
+      <ScanProgressOverlay
+        isOpen={scanning}
+        progress={scanProgress}
+        repoName={selectedRepo?.name}
       />
     </div>
   );

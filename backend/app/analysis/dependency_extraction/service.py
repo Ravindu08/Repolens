@@ -33,13 +33,14 @@ class DependencyExtractionService:
         return adapter.extract_imports(file_path, content)
 
     @staticmethod
-    def create_import_edges(db: Session, scan, repo_path: Path) -> int:
+    def create_import_edges(db: Session, scan, repo_path: Path, progress_callback=None) -> int:
         """Create import dependency edges for all files in a scan.
 
         Args:
             db: Database session
             scan: Scan record
             repo_path: Path to repository root
+            progress_callback: Optional callback(index, total, rel_path, edges_created)
 
         Returns:
             Total number of edges created
@@ -48,14 +49,17 @@ class DependencyExtractionService:
 
         # Get all files from this scan
         files = db.query(File).filter(File.scan_id == scan.id).all()
+        total_files = len(files)
 
         # Build a map of file paths to File records for resolution (normalized POSIX)
         file_map = {Path(file_record.path).as_posix(): file_record for file_record in files}
 
-        for file_record in files:
+        for idx, file_record in enumerate(files, start=1):
             file_path = repo_path / file_record.path
 
             if not file_path.exists():
+                if progress_callback:
+                    progress_callback(idx, total_files, Path(file_record.path).as_posix(), edges_created)
                 continue
 
             # Extract imports from file
@@ -113,6 +117,9 @@ class DependencyExtractionService:
                         )
                         db.add(edge)
                         edges_created += 1
+
+            if progress_callback:
+                progress_callback(idx, total_files, Path(file_record.path).as_posix(), edges_created)
 
         db.commit()
 
@@ -181,26 +188,54 @@ class DependencyExtractionService:
 
             return None
 
-        # Absolute import - try to resolve from repo root
+        # Absolute import - try to resolve from repo root or package root
         if from_file.language == "python":
             parts = module_name.split(".")
-            for i in range(len(parts), 0, -1):
-                prefix_parts = parts[:i]
-                cand = repo_path / ("/".join(prefix_parts) + ".py")
-                if cand.exists() and cand.is_relative_to(repo_path):
-                    return cand
-                cand_init = repo_path / "/".join(prefix_parts) / "__init__.py"
-                if cand_init.exists() and cand_init.is_relative_to(repo_path):
-                    return cand_init
+            roots_to_check = [repo_path]
+            
+            # Check ancestor folders of from_file (e.g. backend/, src/)
+            curr = from_file_path.parent
+            while curr != repo_path and curr.is_relative_to(repo_path):
+                if curr not in roots_to_check:
+                    roots_to_check.append(curr)
+                curr = curr.parent
+
+            # Also check common source folder subdirectories
+            for sub in ["src", "backend", "app", "lib", "packages"]:
+                sub_path = repo_path / sub
+                if sub_path.is_dir() and sub_path not in roots_to_check:
+                    roots_to_check.append(sub_path)
+
+            for root in roots_to_check:
+                for i in range(len(parts), 0, -1):
+                    prefix_parts = parts[:i]
+                    cand = root / ("/".join(prefix_parts) + ".py")
+                    if cand.exists() and cand.is_relative_to(repo_path):
+                        return cand
+                    cand_init = root / "/".join(prefix_parts) / "__init__.py"
+                    if cand_init.exists() and cand_init.is_relative_to(repo_path):
+                        return cand_init
 
         elif from_file.language in ("javascript", "typescript"):
             clean_name = module_name.lstrip("./").lstrip("/")
-            for ext in [".js", ".ts", ".jsx", ".tsx"]:
-                cand = (repo_path / f"{clean_name}{ext}").resolve()
-                if cand.exists() and cand.is_relative_to(repo_path):
-                    return cand
-                cand_init = (repo_path / clean_name / f"index{ext}").resolve()
-                if cand_init.exists() and cand_init.is_relative_to(repo_path):
-                    return cand_init
+            roots_to_check = [repo_path]
+            curr = from_file_path.parent
+            while curr != repo_path and curr.is_relative_to(repo_path):
+                if curr not in roots_to_check:
+                    roots_to_check.append(curr)
+                curr = curr.parent
+            for sub in ["src", "frontend", "client", "packages"]:
+                sub_path = repo_path / sub
+                if sub_path.is_dir() and sub_path not in roots_to_check:
+                    roots_to_check.append(sub_path)
+
+            for root in roots_to_check:
+                for ext in [".js", ".ts", ".jsx", ".tsx"]:
+                    cand = (root / f"{clean_name}{ext}").resolve()
+                    if cand.exists() and cand.is_relative_to(repo_path):
+                        return cand
+                    cand_init = (root / clean_name / f"index{ext}").resolve()
+                    if cand_init.exists() and cand_init.is_relative_to(repo_path):
+                        return cand_init
 
         return None

@@ -19,6 +19,7 @@ from app.schemas import (
 )
 from app.services.repository_service import RepositoryIngestionService
 from app.services.scan_execution_service import ScanExecutionService
+from app.services.scan_progress import get_scan_progress
 from app.analysis.impact_analysis import ImpactAnalysisService
 from app.analysis.ai_explanation import AIExplanationService
 
@@ -82,6 +83,29 @@ def get_repository(
     return RepositoryResponse.model_validate(repo)
 
 
+@router.delete("/{repository_id}", status_code=status.HTTP_200_OK)
+def delete_repository(
+    repository_id: int,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Delete a repository and all associated scan data."""
+    repo = db.query(Repository).filter(Repository.id == repository_id).first()
+    if not repo:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Repository not found",
+        )
+
+    scan_ids = [s.id for s in db.query(Scan.id).filter(Scan.repository_id == repository_id).all()]
+    if scan_ids:
+        db.query(DependencyEdge).filter(DependencyEdge.scan_id.in_(scan_ids)).delete(synchronize_session=False)
+        db.query(Symbol).filter(Symbol.scan_id.in_(scan_ids)).delete(synchronize_session=False)
+
+    db.delete(repo)
+    db.commit()
+    return {"status": "deleted", "repository_id": repository_id}
+
+
 @router.post("/{repository_id}/scan", response_model=ScanResponse, status_code=status.HTTP_201_CREATED)
 def trigger_scan(
     repository_id: int,
@@ -101,6 +125,12 @@ def trigger_scan(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Scan execution failed: {str(e)}",
         )
+
+
+@router.get("/{repository_id}/scan-progress", response_model=dict)
+def get_repository_scan_progress(repository_id: int) -> dict:
+    """Get live scan progress for a repository."""
+    return get_scan_progress(repository_id)
 
 
 @router.get("/{repository_id}/scans", response_model=list[ScanResponse])
